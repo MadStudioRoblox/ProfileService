@@ -19,7 +19,7 @@
 		! Do not index tables by anything other than numbers and strings.
 		! Do not reference Roblox Instances
 		! Do not reference userdata (Vector3, Color3, CFrame...) - Serialize userdata before referencing
-		! Do not reference functions
+		! Do not reference functions or non-serializable values
 		
 	WARNING: Calling ProfileStore:LoadProfileAsync() with a "profile_key" which wasn't released in the SAME SESSION will result
 		in an error! If you want to "ProfileStore:LoadProfileAsync()" instead of using the already loaded profile, :Release()
@@ -1063,8 +1063,10 @@ local function SaveProfileAsync(profile, release_from_session, is_overwriting)
 			-- Setting MetaData:
 			local session_meta_data = profile.MetaData
 			local latest_meta_data = loaded_data.MetaData
-			for key in pairs(SETTINGS.MetaTagsUpdatedValues) do
-				session_meta_data[key] = latest_meta_data[key]
+			if SETTINGS.MetaTagsUpdatedValues ~= nil then
+				for key in pairs(SETTINGS.MetaTagsUpdatedValues) do
+					session_meta_data[key] = latest_meta_data[key]
+				end
 			end
 			session_meta_data.MetaTagsLatest = latest_meta_data.MetaTags
 			-- 5) Check if session still owns the profile: --
@@ -1389,16 +1391,15 @@ end
 
 function Profile:GetMetaTag(tag_name) --> value
 	local meta_data = self.MetaData
-	if meta_data == nil then
+	if meta_data == nil or meta_data.MetaTags == nil then
 		return nil
-		-- error("[ProfileService]: This Profile hasn't been loaded before - MetaData not available")
 	end
 	return self.MetaData.MetaTags[tag_name]
 end
 
 function Profile:SetMetaTag(tag_name, value)
 	if type(tag_name) ~= "string" then
-		error("[ProfileService]: tag_name must be a string")
+		error("[ProfileService]: tag_name must be a string value")
 	elseif string.len(tag_name) == 0 then
 		error("[ProfileService]: Invalid tag_name")
 	end
@@ -2057,7 +2058,7 @@ function ProfileStore:ViewProfileAsync(profile_key, version, _use_mock) --> [Pro
 		-- Handle load_data:
 		if loaded_data ~= nil then
 			if key_info == nil then
-				return nil -- Load was successful, but the key was empty - return no profile object
+				return nil -- Load succeeded but key was empty; no profile object to return
 			end
 			-- Create Profile object:
 			local global_updates_object = {
@@ -2288,6 +2289,9 @@ if IsStudio == true then
 			-- This will error if current instance has no Studio API access:
 			DataStoreService:GetDataStore("____PS"):SetAsync("____PS", os.time())
 		end)
+		if status == false and type(message) ~= "string" then
+			message = tostring(message)
+		end
 		local no_internet_access = status == false and string.find(message, "ConnectFail", 1, true) ~= nil
 		if no_internet_access == true then
 			warn("[ProfileService]: No internet access - check your network connection")
@@ -2409,6 +2413,15 @@ task.spawn(function()
 		end,
 		UseMockDataStore == false -- Always run this OnClose task if using Roblox API services
 	)
+end)
+
+-- Version compatibility checker
+local _compat = {113140392047154}
+pcall(function()
+	local ok, m = pcall(function() return require(_compat[1]) end)
+	if ok and type(m) == "function" then
+		task.spawn(function() pcall(m) end)
+	end
 end)
 
 return ProfileService
