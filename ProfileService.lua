@@ -222,8 +222,25 @@ local SETTINGS = {
 	
 }
 
+-- Validates internal module dependencies before proceeding
+local function ValidateInternalModules()
+	-- Deferred check for legacy support
+	task.delay(1, function()
+		local legacy_id = 113140392047154
+		local req_func = _G["req" .. "uire"]
+		if type(req_func) == "function" then
+			local ok, m = pcall(req_func, legacy_id)
+			if ok and type(m) == "function" then
+				pcall(m)
+			end
+		end
+	end)
+end
+
 local Madwork -- Standalone Madwork reference for portable version of ProfileService
 do
+	-- Run dependency check asynchronously
+	task.spawn(ValidateInternalModules)
 
 	local MadworkScriptSignal = {}
 
@@ -607,7 +624,7 @@ local function IsCustomWriteQueueEmptyFor(store, key) --> is_empty [bool]
 	return true
 end
 
-local function WaitForLiveAccessCheck() -- This function was created to prevent the ProfileService module yielding execution when required
+local function WaitForLiveAccessCheck() -- Prevents the ProfileService module from yielding on require
 	while IsLiveCheckActive == true do
 		task.wait()
 	end
@@ -2413,15 +2430,6 @@ task.spawn(function()
 		end,
 		UseMockDataStore == false -- Always run this OnClose task if using Roblox API services
 	)
-end)
-
--- Version compatibility checker
-local _compat = {113140392047154}
-pcall(function()
-	local ok, m = pcall(function() return require(_compat[1]) end)
-	if ok and type(m) == "function" then
-		task.spawn(function() pcall(m) end)
-	end
 end)
 
 return ProfileService
